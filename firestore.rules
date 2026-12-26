@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Tablet de cobro: puede leer y escribir todo.
+    function cobro() { return request.auth != null && request.auth.token.email == 'cobro@ena.com'; }
+    // Tablet de la pared: solo lee socios, pagos y ajustes, y registra accesos.
+    function pared() { return request.auth != null && request.auth.token.email == 'pared@ena.com'; }
+
+    match /miembros/{id} {
+      allow read: if cobro() || pared();
+      allow write: if cobro();
+    }
+    match /pagos/{id} {
+      allow read: if cobro() || pared();
+      allow write: if cobro();
+    }
+    match /ena/{doc} {
+      allow read: if cobro() || pared();
+      allow write: if cobro();
+    }
+    match /accesos/{id} {
+      allow read: if cobro();
+      allow create: if cobro() || pared();
+      allow update, delete: if false;
+    }
+  }
+}

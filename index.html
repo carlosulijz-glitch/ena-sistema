@@ -109,6 +109,28 @@ linear-gradient(var(--gd),var(--gd)) bottom right/38px 4px no-repeat,linear-grad
 <nav id="n" hidden></nav>
 <div id="ov" hidden></div>
 <div id="tt" hidden role="status"></div>
+<script type="module">
+/* Conexión con Firebase (base de datos compartida entre tablets). */
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,connectAuthEmulator} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,query,where,connectFirestoreEmulator} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+const firebaseConfig={
+  apiKey:"AIzaSyCOqdLYq1QnPfthFdL5qoDYG8tLM47bzHo",
+  authDomain:"ena-sistema.firebaseapp.com",
+  projectId:"ena-sistema",
+  storageBucket:"ena-sistema.firebasestorage.app",
+  messagingSenderId:"586651710719",
+  appId:"1:586651710719:web:411df0b3dcb6cc59dac8ca"
+};
+const app=initializeApp(firebaseConfig),auth=getAuth(app);
+let db;
+try{db=initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}
+catch(e){db=initializeFirestore(app,{ignoreUndefinedProperties:true})}
+let emu=null;try{emu=localStorage.getItem("ena-emu")}catch(e){}
+if(emu){connectAuthEmulator(auth,"http://"+emu+":9099",{disableWarnings:true});connectFirestoreEmulator(db,emu,8080)}
+window.FB={auth,db,onAuthStateChanged,signInWithEmailAndPassword,signOut,collection,doc,onSnapshot,setDoc,deleteDoc,query,where};
+dispatchEvent(new Event("fb-ready"));
+</script>
 <script>
 /* ===== Datos y configuración ===== */
 const AR=["ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO","JULIO","AGOSTO","SEPTIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"];
@@ -131,25 +153,134 @@ const DEF={
 let S,tab="m",stream=null,cbx="",cbk=null,cdk=0,zx=null,bd=null,sig=false,payMid=0,
     regSeg="p",regMon={},showAcc=false,lastCode="",lastT=0,popT=0,ac=null,ttT=0;
 
-function ld(){
+
+/* ===== Base de datos (Firebase) =====
+   Colecciones: miembros/{id}, pagos/{id}, accesos/{id} y el documento ena/config (ajustes y numeración de facturas).
+   El sistema trabaja sobre S en memoria; sv() envía a Firebase solo lo que cambió. */
+const COBRO="cobro@ena.com",PARED="pared@ena.com";
+let R={m:new Map(),p:new Map(),c:null},unsub=[],ready={},role="",started=false,fbUser=null;
+const blankS=()=>({m:[],p:[],a:[],cfg:Object.assign({},DEF),seq:1});
+S=blankS();
+/* JSON con llaves ordenadas, para comparar objetos sin importar el orden de sus campos. */
+const stable=o=>JSON.stringify(o,(k,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+/* Datos que quedaron guardados en este navegador antes de conectar Firebase. */
+function legacy(){
   let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  if(!d||!Array.isArray(d.m))d={m:[],p:[],a:[]};
+  if(!d||!Array.isArray(d.m))return null;
   d.p=Array.isArray(d.p)?d.p:[];
-  if(!d.m.length&&!d.p.length){
-    d.m=[{id:1005,n:"Miembro de prueba 1005",e:"",t:""}];
-    d.p=[{id:"000001",mid:1005,ar:"DICIEMBRE",y:2026,tot:20,pag:20,by:"Carlos Jiménez",pp:"",f:"01/12/2026"}];
-  }
   d.m.forEach(m=>{m.n=((m.n||"")+" "+(m.a||"")).trim();delete m.a;delete m.c;m.e=m.e||"";m.t=m.t||""});
   d.p.forEach(p=>{
     if(!p.ts){const q=(p.f||"").split("/");p.ts=new Date(+q[2]||2026,(+q[1]||1)-1,+q[0]||1,12).getTime()}
-    p.y=p.y||new Date(p.ts).getFullYear();if(p.pag==null)p.pag=p.tot;
+    p.y=p.y||new Date(p.ts).getFullYear();if(p.pag==null)p.pag=p.tot;p.pp=p.pp||"";p.firma=p.firma||"";
   });
   d.a=(d.a||[]).filter(a=>a.ts);
   d.cfg=Object.assign({},DEF,d.cfg||{});
   d.seq=d.seq||d.p.length+1;
-  S=d;
+  return d;
 }
-function sv(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("No se pudo guardar: la memoria de este aparato está llena. Descarga un respaldo.")}}
+function sv(){
+  if(!window.FB||!fbUser)return;
+  const F=FB,w=[],full=role=="cobro";
+  if(full){
+    [["miembros","m",x=>String(x.id)],["pagos","p",x=>String(x.id)]].forEach(([col,k,key])=>{
+      const ids=new Set();
+      S[k].forEach(x=>{const i=key(x);ids.add(i);const j=stable(x);if(R[k].get(i)!==j){R[k].set(i,j);w.push(F.setDoc(F.doc(F.db,col,i),x))}});
+      [...R[k].keys()].forEach(i=>{if(!ids.has(i)){R[k].delete(i);w.push(F.deleteDoc(F.doc(F.db,col,i)))}});
+    });
+    const c={cfg:S.cfg,seq:S.seq},j=stable(c);
+    if(R.c!==j){R.c=j;w.push(F.setDoc(F.doc(F.db,"ena","config"),c))}
+  }
+  /* Los accesos solo se agregan; nunca se borran ni se cambian. */
+  S.a.forEach(a=>{if(!a._s){a._s=1;a.k=a.k||newId();w.push(F.setDoc(F.doc(F.db,"accesos",a.k),{ts:a.ts,id:a.id||0,nm:a.nm||"",ok:!!a.ok}))}});
+  Promise.all(w).catch(e=>toast("No se pudo guardar en la base de datos ("+(e.code||e.message)+")."));
+}
+function stopListen(){unsub.forEach(u=>{try{u()}catch(e){}});unsub=[];ready={};R={m:new Map(),p:new Map(),c:null};S=blankS()}
+function fbErr(e){
+  const denied=e&&e.code==="permission-denied";
+  screenMsg(denied?"La base de datos rechazó esta tablet":"Sin conexión con la base de datos",
+    denied?"Faltan las reglas de seguridad en Firestore, o esta cuenta no tiene permiso. Revisa las reglas y vuelve a intentar.":"Revisa la conexión a internet y vuelve a intentar.",true);
+}
+function listen(){
+  const F=FB,on=(q,fn,k)=>unsub.push(F.onSnapshot(q,s=>{fn(s);ready[k]=1;remote()},e=>{if(!started)fbErr(e);else toast("Se perdió la conexión con la base de datos ("+(e.code||"")+").")}));
+  on(F.collection(F.db,"miembros"),s=>{S.m=s.docs.map(d=>d.data());R.m=new Map(S.m.map(x=>[String(x.id),stable(x)]))},"m");
+  on(F.collection(F.db,"pagos"),s=>{S.p=s.docs.map(d=>d.data());R.p=new Map(S.p.map(x=>[String(x.id),stable(x)]))},"p");
+  on(F.doc(F.db,"ena","config"),d=>{if(d.exists()){const v=d.data();S.cfg=Object.assign({},DEF,v.cfg||{});S.seq=Math.max(S.seq||1,v.seq||1);R.c=stable({cfg:S.cfg,seq:S.seq})}else R.c=null},"c");
+  if(role=="cobro"){
+    /* Accesos de los últimos 3 meses (para la lista y el Excel de accesos). */
+    const n=now(),a=prv(...Object.values(prv(n.m,n.y))),from=new Date(a.y,a.m,1).getTime();
+    on(F.query(F.collection(F.db,"accesos"),F.where("ts",">=",from)),s=>{
+      const pend=S.a.filter(x=>x._s&&!s.docs.some(d=>d.id===x.k));
+      S.a=s.docs.map(d=>Object.assign({k:d.id,_s:1},d.data())).concat(pend.filter(x=>x.ts>=from)).sort((x,y)=>x.ts-y.ts);
+    },"a");
+  }else ready.a=1;
+}
+function remote(){
+  if(!started){if(ready.m&&ready.p&&ready.c&&ready.a)begin();return}
+  if(tab=="m"&&$("ml")&&!($("mf")&&$("mf").innerHTML))mList();
+  else if(tab=="r"&&$("rl"))rList();
+  else if(tab=="a"&&showAcc&&$("al"))ual();
+}
+function begin(){
+  started=true;
+  if(role=="cobro"){
+    if(R.c===null)sv();
+    migrate();
+  }
+  if(KIOSK)vK();
+  else{let ok0=false;try{ok0=sessionStorage.getItem("ena-ok")==="1"}catch(e){}if(ok0)nav("m");else login()}
+}
+/* Pasa a Firebase lo que ya estaba guardado en esta tablet (una sola vez). */
+function migrate(){
+  const d=legacy();if(!d||S.m.length||S.p.length)return;
+  const real=d.m.filter(m=>!/^Miembro de prueba/.test(m.n));if(!real.length)return;
+  let asked=null;try{asked=localStorage.getItem("ena-migrado")}catch(e){}if(asked)return;
+  const ok=confirm(`Esta tablet tiene ${d.m.length} miembros y ${d.p.length} pagos guardados de antes. ¿Pasarlos a la base de datos compartida?`);
+  try{localStorage.setItem("ena-migrado",ok?"si":"no")}catch(e){}
+  if(!ok)return;
+  S.m=d.m;S.p=d.p;S.a=d.a.slice(-500).map(a=>({ts:a.ts,id:a.id||0,nm:a.nm||"",ok:!!a.ok}));
+  if(R.c===null||S.seq<d.seq){S.cfg=d.cfg;S.seq=Math.max(S.seq,d.seq)}
+  sv();toast("Datos pasados a la base de datos");
+}
+/* Pantallas de conexión */
+function screenMsg(t,sub,retry){
+  stp();closeOv();$("hd").hidden=true;$("n").hidden=true;
+  $("v").innerHTML=`<div class="login"><img src="${LOGO}" alt="Escudo ENA"><h1>ÉLITE NACIONAL</h1><p class="mu" style="letter-spacing:5px;margin:0 0 18px">AMPLIADO</p>
+  <div class="c"><b>${esc(t)}</b>${sub?`<p class="mu">${esc(sub)}</p>`:""}${retry?'<button class="w" data-a="reload" style="margin-top:10px">Volver a intentar</button>':""}
+  ${fbUser?`<button class="s w" data-a="fbOut" style="margin-top:10px">Desconectar esta tablet</button>`:""}</div></div>`;
+}
+function connectScreen(){
+  stp();closeOv();$("hd").hidden=true;$("n").hidden=true;
+  $("v").innerHTML=`<div class="login"><img src="${LOGO}" alt="Escudo ENA"><h1>ÉLITE NACIONAL</h1><p class="mu" style="letter-spacing:5px;margin:0 0 18px">AMPLIADO</p>
+  <div class="c" style="text-align:left"><b>Conectar esta tablet</b><p class="mu">Se hace una sola vez en cada tablet. ${KIOSK?"Usa la cuenta de la tablet de la pared.":"Usa la cuenta de la tablet de cobro."}</p>
+  <label for="fem">Cuenta</label><input id="fem" type="email" autocomplete="username" value="${KIOSK?PARED:COBRO}">
+  <label for="fpw">Contraseña</label><input id="fpw" type="password" autocomplete="current-password">
+  <button class="w" data-a="fbIn" style="margin-top:14px">Conectar</button><p id="fer" class="err" aria-live="polite"></p></div></div>`;
+  $("fpw").onkeydown=e=>{if(e.key==="Enter")fbIn()};$("fpw").focus();
+}
+function fbIn(){
+  const e=$("fem").value.trim(),p=$("fpw").value,er=$("fer");er.textContent="";
+  if(!e||!p)return er.textContent="Escribe la cuenta y la contraseña.";
+  $("v").querySelector("[data-a=fbIn]").disabled=true;
+  FB.signInWithEmailAndPassword(FB.auth,e,p).catch(x=>{
+    const b=$("v").querySelector("[data-a=fbIn]");if(b)b.disabled=false;
+    er.textContent=/invalid-credential|wrong-password|user-not-found|invalid-email/.test(x.code)?"Cuenta o contraseña incorrecta.":/too-many/.test(x.code)?"Demasiados intentos. Espera unos minutos.":/network/.test(x.code)?"Sin internet. Revisa la conexión.":"No se pudo conectar ("+x.code+").";
+  });
+}
+function fbOut(){if(!confirm("¿Desconectar esta tablet de la base de datos? Para volver a usarla habrá que escribir la cuenta y la contraseña."))return;try{sessionStorage.removeItem("ena-ok")}catch(e){}FB.signOut(FB.auth)}
+function boot(){
+  screenMsg("Conectando…","",false);
+  FB.onAuthStateChanged(FB.auth,u=>{
+    stopListen();started=false;fbUser=u;
+    if(!u)return connectScreen();
+    role=u.email===COBRO?"cobro":u.email===PARED?"pared":"otro";
+    if(role=="otro")return screenMsg("Cuenta no reconocida","Esta tablet está conectada como "+u.email+". Usa "+COBRO+" o "+PARED+".",false);
+    if(!KIOSK&&role!="cobro")return screenMsg("Esta es la tablet de la pared","La cuenta "+u.email+" solo puede abrir el enlace de acceso.",false);
+    screenMsg("Cargando datos…","",false);listen();
+  });
+}
+addEventListener("offline",()=>toast("Sin internet: los cambios se guardan y se envían al volver la conexión."));
+addEventListener("online",()=>toast("Conexión restablecida."));
 
 /* ===== Utilidades ===== */
 const $=i=>document.getElementById(i);
@@ -430,7 +561,6 @@ function lastVence(id){let best=null;S.p.forEach(p=>{if(p.mid!=id||p.pag<p.tot)r
 function chk(raw){
   if(!$("ov").hidden)return;
   const code=String(raw);if(code==lastCode&&Date.now()-lastT<4000)return;lastCode=code;lastT=Date.now();
-  if(KIOSK)ld();
   const n=now(),id=pid(raw),x=M(id),ok=!!x&&!!payOf(id,n.m,n.y);
   S.a.push({ts:Date.now(),id:x?x.id:id,nm:x?x.n:"",ok});if(S.a.length>3000)S.a.splice(0,S.a.length-3000);sv();
   tone(ok);
@@ -464,7 +594,6 @@ function vK(){
   cam("cb",chk,600);
   const snd=()=>{audioOn();setTimeout(()=>{if(ac&&ac.state==="running"&&$("snd"))$("snd").remove()},200)};
   addEventListener("pointerdown",snd);snd();
-  addEventListener("storage",e=>{if(e.key===KEY)ld()});
 }
 function popOk(){clearTimeout(popT);lastT=Date.now();closeOv()}
 
@@ -540,9 +669,10 @@ function vC(){
   <div class="g2"><div><label for="cwa">WhatsApp de la tablet</label><div class="r nw"><span class="pf">+503</span><input id="cwa" inputmode="numeric" maxlength="8" placeholder="8 dígitos" value="${esc(c.wa)}"></div></div>
   <div><label for="cml">Correo de la tablet</label><input id="cml" type="email" value="${esc(c.mail)}" autocomplete="off"></div></div></div>
   <div class="c"><b>Tablet de la pared</b><p class="mu">Este enlace abre solo la cámara de acceso, sin PIN y sin Miembros, Pagos ni Ajustes.</p><div class="lnk" id="klnk" style="user-select:all;-webkit-user-select:all"></div><p class="err" id="kwarn"></p><div class="r"><button class="s" data-a="kCopy">Copiar enlace</button><button class="s" data-a="kOpen">Abrir aquí</button></div></div>
+  <div class="c"><b>Esta tablet</b><p class="mu">Conectada a la base de datos como <b>${esc(fbUser?fbUser.email:"")}</b>. Los datos se comparten con todas las tablets.</p><button class="s" data-a="fbOut">Desconectar esta tablet</button></div>
   <div class="c"><b>PIN de ingreso</b><label for="cpin">PIN de 4 dígitos</label><input id="cpin" inputmode="numeric" maxlength="4" value="${esc(c.pin)}" autocomplete="off"></div>
   <p id="cer" class="err" aria-live="polite"></p><button class="w" data-a="cSave">Guardar ajustes</button>
-  <div class="c" style="margin-top:16px"><b>Datos</b><p class="mu">Los registros se guardan en esta tablet. Descarga un respaldo cada semana.</p>
+  <div class="c" style="margin-top:16px"><b>Datos</b><p class="mu">Los registros se guardan en la base de datos compartida. Puedes descargar un respaldo cuando quieras.</p>
   <div class="r"><button class="s" data-a="bkDl">Descargar respaldo</button><button class="s" data-a="bkUp">Restaurar respaldo</button><button class="s" data-a="impX">Importar miembros de Excel</button></div>
   <input type="file" id="fbk" accept=".json,application/json" hidden><input type="file" id="fim" accept=".xlsx,.xls,.csv" hidden><p id="dmsg" class="mu" aria-live="polite"></p>
   <p class="mu" style="font-size:14px">Para importar, el Excel debe tener columnas ID, Nombre, Correo y Teléfono.</p></div>`;
@@ -578,8 +708,8 @@ function bkDl(){
 function bkRestore(e){
   const f=e.target.files[0];e.target.value="";if(!f)return;
   f.text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.m)||!Array.isArray(d.p))throw 0;
-    if(!confirm("¿Reemplazar todos los datos de esta tablet con el respaldo? ("+d.m.length+" miembros, "+d.p.length+" pagos)"))return;
-    localStorage.setItem(KEY,JSON.stringify(d));ld();vC();toast("Respaldo restaurado");
+    if(!confirm("¿Reemplazar todos los datos de la base de datos con el respaldo? ("+d.m.length+" miembros, "+d.p.length+" pagos)"))return;
+    S.m=d.m;S.p=d.p.map(p=>Object.assign({pp:"",firma:""},p));if(d.cfg)S.cfg=Object.assign({},DEF,d.cfg);S.seq=Math.max(S.seq,d.seq||1);sv();vC();toast("Respaldo restaurado");
   }).catch(()=>$("dmsg").textContent="Ese archivo no es un respaldo válido de ENA.");
 }
 function impMembers(e){
@@ -654,14 +784,18 @@ const A={
   cSave,bkDl,bkUp:()=>$("fbk").click(),impX:()=>$("fim").click(),
   camRetry:()=>{if(KIOSK)cam("cb",chk,600);else if(tab=="a")vA();else if(cbx)cam(cbx,cbk,cdk)},
   kCopy:()=>copyText(kLink()),
-  kOpen:()=>{location.href=kLink()}
+  kOpen:()=>{location.href=kLink()},
+  fbIn,fbOut,reload:()=>location.reload()
 };
 document.addEventListener("click",e=>{const t=e.target.closest("[data-a]");if(!t||t.disabled)return;const f=A[t.dataset.a];if(f)f(t.dataset.v,t)});
 $("ov").addEventListener("click",e=>{if(e.target===$("ov"))$("ov").dataset.pop?popOk():closeOv()});
 addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("ov").hidden)$("ov").dataset.pop?popOk():closeOv()});
 
 /* ===== Inicio ===== */
-ld();zxInit();$("hbr").innerHTML=brand(false);
-if(KIOSK)vK();
-else{let ok0=false;try{ok0=sessionStorage.getItem("ena-ok")==="1"}catch(e){}if(ok0)nav("m");else login()}
+zxInit();$("hbr").innerHTML=brand(false);
+if(window.FB)boot();
+else{
+  addEventListener("fb-ready",boot,{once:true});
+  setTimeout(()=>{if(!window.FB)screenMsg("No se pudo cargar la base de datos","Revisa la conexión a internet y vuelve a intentar.",true)},20000);
+}
 </script></body></html>
