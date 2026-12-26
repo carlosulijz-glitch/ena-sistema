@@ -145,8 +145,8 @@ const KIOSK=/(^|[?&])modo=acceso(&|$)/.test(location.search);
 /* Valores iniciales. Todo se puede cambiar después en Ajustes. */
 const DEF={
   pin:"1234",
-  cob:["Luis Canjura","Sandra Coto","Alex Vega","Carla Rodríguez","Milton Durán","Carlos Jiménez"],
-  con:[{n:"Luis Canjura",t:""},{n:"Sandra Coto",t:""},{n:"Alex Vega",t:""}],
+  cob:["Luis Canjura","Sandra Coto","Alex Vega","Karla Rodríguez","Milton Durán","Carlos Jiménez"],
+  con:[{n:"Luis Canjura",t:"60420752"},{n:"Sandra Coto",t:"78715733"},{n:"Alex Vega",t:"74768347"},{n:"Karla Rodríguez",t:"78422566"},{n:"Milton Durán",t:"72727001"},{n:"Carlos Jiménez",t:"77517546"}],
   mt:[20,50,300,400,500],
   dia:20,
   wa:"",
@@ -227,7 +227,7 @@ function begin(){
   started=true;
   if(role=="cobro"){
     if(R.c===null)sv();
-    migrate();
+    migrate();seedEq();
   }
   if(KIOSK)vK();
   else{let ok0=false;try{ok0=sessionStorage.getItem("ena-ok")==="1"}catch(e){}if(ok0)nav("m");else login()}
@@ -699,6 +699,14 @@ function equipo(){
   return(c.cob||[]).filter(Boolean).map(n=>({n,t:tel[n]||""}));
 }
 let eqEdit=[];
+/* Una sola vez: corrige «Carla» → «Karla» (ID 1006) y llena los WhatsApp vacíos del equipo con los de su ficha de socio. */
+const EQ_TEL={"luis canjura":"60420752","sandra coto":"78715733","alex vega":"74768347","karla rodriguez":"78422566","milton duran":"72727001","carlos jimenez":"77517546"};
+const sinTilde=t=>String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+function seedEq(){
+  if(S.cfg.eqSeed)return;
+  const eq=equipo().map(p=>{const n=/^carla rodriguez$/.test(sinTilde(p.n))?"Karla Rodríguez":p.n;return{n,t:p.t||EQ_TEL[sinTilde(n)]||""}});
+  Object.assign(S.cfg,{eq,cob:eq.map(p=>p.n),con:eq,eqSeed:1});sv();
+}
 function eqRows(){
   $("eql").innerHTML=eqEdit.map((p,i)=>`<div class="eqr"><div><label for="en${i}">Persona ${i+1}</label><input id="en${i}" value="${esc(p.n)}" autocomplete="off" placeholder="Nombre completo"></div>
   <div><label for="et${i}">WhatsApp</label><div class="r nw"><span class="pf">+503</span><input id="et${i}" inputmode="numeric" maxlength="8" placeholder="8 dígitos" value="${esc(p.t)}"></div></div>
