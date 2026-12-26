@@ -91,6 +91,8 @@ linear-gradient(var(--gd),var(--gd)) bottom right/38px 4px no-repeat,linear-grad
 .fs{padding:0 16px 12px;text-align:center}.fs img{width:100%;max-height:110px;object-fit:contain;border-radius:8px}
 .login{max-width:380px;margin:6vh auto 0;text-align:center}.login img{height:170px}.login h1{font:700 26px Cinzel,Georgia,serif;letter-spacing:3px;color:var(--gd);margin:8px 0 0}
 .pin{font-size:34px;letter-spacing:14px;text-align:center}
+.eqr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:0 10px;align-items:end;padding-bottom:12px;border-bottom:1px solid var(--bd);margin-bottom:4px}.eqr:last-child{border-bottom:0}
+@media(max-width:600px){.eqr{grid-template-columns:minmax(0,1fr)}.eqr button{margin-top:10px}}
 .lnk{word-break:break-all;background:#0f0f11;border:1px solid var(--in);border-radius:10px;padding:10px 12px;font-size:14px;margin:8px 0 0}
 #tt{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#f2efe8;color:#111;font-weight:600;padding:10px 16px;border-radius:10px;z-index:30;max-width:90vw}
 /* Tablet de pared */
@@ -426,7 +428,7 @@ function vP(pre){
     ?`<b>Período de cobro abierto:</b> del ${S.cfg.dia} al ${lastDay(n.m,n.y)} de ${low(AR[n.m])}. Los pagos de hoy habilitan <b>${ml(nx.m,nx.y)}</b>.`
     :`El período de cobro abre el <b>${S.cfg.dia} de ${low(AR[n.m])}</b> y habilita ${ml(nx.m,nx.y)}. Quien no tiene ${low(AR[n.m])} pagado, hoy paga <b>${ml(n.m,n.y)}</b> (atrasado).`)
     +` Si el miembro ya tiene ese mes pagado, el pago se aplica al mes siguiente (adelantado).`;
-  const cob=S.cfg.cob.filter(Boolean),lc=lastCob();
+  const cob=equipo().map(p=>p.n).filter(Boolean),lc=lastCob();
   $("v").innerHTML=`<h2>Pagos</h2><div class="period">${info}</div>
   <div class="c"><label for="pi">Miembro</label><div class="r nw"><input id="pi" inputmode="numeric" placeholder="ID del carnet" autocomplete="off"><button class="s fx0" data-a="pScan">Escanear QR</button></div>
   <div id="cb"></div><div id="pw" aria-live="polite"></div>
@@ -578,7 +580,7 @@ function chk(raw){
     let why;
     if(!x)why=`<p class="nm">${id?"El ID "+id+" no está registrado":"Código no reconocido"}</p>`;
     else{const lv=lastVence(x.id);why=`<p class="nm">${esc(x.n)} · ID ${x.id}</p><p class="vg">Sin pago de ${low(AR[n.m])} ${n.y}${lv?" · venció el <b>"+fd(lv)+"</b>":""}</p>`}
-    const con=S.cfg.con.filter(c=>c.n);
+    const con=equipo().filter(c=>c.n);
     h=`<div class="pop no" role="alertdialog" aria-label="Acceso denegado">${head}
     <div class="band"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L22 20.5H2z"/><path d="M12 10v4.5M12 17.6v.1" stroke-width="2.8"/></svg></div></div>
     <h3>ACCESO <em>DENEGADO</em></h3><p class="tag">VERIFIQUE SU ESTADO DE CUENTA</p><div class="rule"></div>${why}
@@ -662,8 +664,8 @@ function xls(){
 function vC(){
   const c=S.cfg;
   $("v").innerHTML=`<h2>Ajustes</h2>
-  <div class="c"><b>Cobradores</b><p class="mu">Aparecen en «Recibió el pago», en la factura y en el Excel.</p><div class="g2">${c.cob.map((v,i)=>`<div><label for="cob${i}">Cobrador ${i+1}</label><input id="cob${i}" value="${esc(v)}" autocomplete="off"></div>`).join("")}</div></div>
-  <div class="c"><b>Contactos para pagar</b><p class="mu">Se muestran cuando el acceso es denegado.</p>${c.con.map((v,i)=>`<div class="g2"><div><label for="cn${i}">Contacto ${i+1}</label><input id="cn${i}" value="${esc(v.n)}" autocomplete="off"></div><div><label for="ct${i}">WhatsApp</label><div class="r nw"><span class="pf">+503</span><input id="ct${i}" inputmode="numeric" maxlength="8" placeholder="8 dígitos" value="${esc(v.t)}"></div></div></div>`).join("")}</div>
+  <div class="c"><b>Personas que cobran</b><p class="mu">Aparecen en «Recibió el pago», en la factura y en el Excel. Cuando el acceso es denegado, se muestran todas como contactos para pagar, con su WhatsApp.</p>
+  <div id="eql"></div><button class="s w" data-a="eqAdd" style="margin-top:10px">+ Agregar persona</button></div>
   <div class="c"><b>Arancel y período de cobro</b><label for="cmt">Montos del arancel en dólares, separados por coma</label><input id="cmt" value="${c.mt.join(", ")}" autocomplete="off">
   <label for="cdia">Día en que abre el período de cobro</label><input id="cdia" type="number" inputmode="numeric" min="1" max="28" value="${c.dia}"><p class="mu" id="cex"></p></div>
   <div class="c"><b>WhatsApp y correo de la tablet</b><p class="mu">Salen impresos en cada factura. El correo de la tablet recibe una copia de cada factura enviada por correo.</p>
@@ -677,7 +679,7 @@ function vC(){
   <div class="r"><button class="s" data-a="bkDl">Descargar respaldo</button><button class="s" data-a="bkUp">Restaurar respaldo</button><button class="s" data-a="impX">Importar miembros de Excel</button></div>
   <input type="file" id="fbk" accept=".json,application/json" hidden><input type="file" id="fim" accept=".xlsx,.xls,.csv" hidden><p id="dmsg" class="mu" aria-live="polite"></p>
   <p class="mu" style="font-size:14px">Para importar, el Excel debe tener columnas ID, Nombre, Correo y Teléfono.</p></div>`;
-  ["ct0","ct1","ct2","cwa","cpin"].forEach(i=>$(i).oninput=digits);$("klnk").textContent=kLink();if(!isWeb())$("kwarn").textContent="Esta página se abrió como archivo desde el aparato. El enlace solo sirve cuando el sistema está subido a internet (GitHub Pages), y la cámara también lo necesita.";
+  ["cwa","cpin"].forEach(i=>$(i).oninput=digits);eqEdit=equipo().map(p=>({n:p.n,t:p.t||""}));eqRows();$("klnk").textContent=kLink();if(!isWeb())$("kwarn").textContent="Esta página se abrió como archivo desde el aparato. El enlace solo sirve cuando el sistema está subido a internet (GitHub Pages), y la cámara también lo necesita.";
   const ex=()=>{const dd=Math.min(28,Math.max(1,+$("cdia").value||20)),n=now(),nx=nxt(n.m,n.y);$("cex").textContent=`Del día ${dd} al último día de cada mes se cobra el mes siguiente. Ejemplo: del ${dd} al ${lastDay(n.m,n.y)} de ${low(AR[n.m])} se paga ${low(AR[nx.m])}. Quien no ha pagado su mes recibe acceso denegado.`};
   $("cdia").oninput=ex;ex();
   $("fbk").onchange=bkRestore;$("fim").onchange=impMembers;
@@ -690,15 +692,33 @@ function copyText(t){
   try{if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(()=>toast("Enlace copiado"),old);return}}catch(e){}
   old();
 }
+/* Personas que cobran: una sola lista (nombre + WhatsApp) para «Recibió el pago», la factura y los contactos del acceso denegado. */
+function equipo(){
+  const c=S.cfg;if(Array.isArray(c.eq))return c.eq;
+  const tel={};(c.con||[]).forEach(x=>{if(x&&x.n)tel[x.n]=x.t||""});
+  return(c.cob||[]).filter(Boolean).map(n=>({n,t:tel[n]||""}));
+}
+let eqEdit=[];
+function eqRows(){
+  $("eql").innerHTML=eqEdit.map((p,i)=>`<div class="eqr"><div><label for="en${i}">Persona ${i+1}</label><input id="en${i}" value="${esc(p.n)}" autocomplete="off" placeholder="Nombre completo"></div>
+  <div><label for="et${i}">WhatsApp</label><div class="r nw"><span class="pf">+503</span><input id="et${i}" inputmode="numeric" maxlength="8" placeholder="8 dígitos" value="${esc(p.t)}"></div></div>
+  <button class="d" data-a="eqDel" data-v="${i}" aria-label="Quitar a ${esc(p.n||"esta persona")}">Quitar</button></div>`).join("")||'<p class="mu">No hay personas en la lista. Agrega al menos una.</p>';
+  eqEdit.forEach((_,i)=>$("et"+i).oninput=digits);
+}
+function eqRead(){eqEdit=eqEdit.map((_,i)=>({n:$("en"+i).value.trim(),t:$("et"+i).value.trim()}))}
+function eqAdd(){eqRead();eqEdit.push({n:"",t:""});eqRows();$("en"+(eqEdit.length-1)).focus()}
+function eqDel(v){eqRead();eqEdit.splice(+v,1);eqRows()}
 function cSave(){
   const er=$("cer"),pin=$("cpin").value,dia=parseInt($("cdia").value,10),mt=$("cmt").value.split(/[,;\s]+/).map(Number).filter(n=>n>0);
-  const tel=[0,1,2].map(i=>$("ct"+i).value);
+  eqRead();const eq=eqEdit.filter(p=>p.n),badT=eq.find(p=>p.t&&p.t.length!=8);
+  if(!eq.length)return er.textContent="Agrega al menos una persona que cobre.";
+  if(badT)return er.textContent="El WhatsApp de "+badT.n+" debe tener 8 dígitos.";
   if(!/^\d{4}$/.test(pin))return er.textContent="El PIN debe tener 4 dígitos.";
   if(!(dia>=1&&dia<=28))return er.textContent="El día de apertura debe estar entre 1 y 28.";
   if(!mt.length)return er.textContent="Escribe al menos un monto de arancel.";
-  if(tel.concat($("cwa").value).some(t=>t&&t.length!=8))return er.textContent="Los números de WhatsApp deben tener 8 dígitos.";
+  if($("cwa").value&&$("cwa").value.length!=8)return er.textContent="El WhatsApp de la tablet debe tener 8 dígitos.";
   const ml_=$("cml").value.trim();if(ml_&&ml_.indexOf("@")<1)return er.textContent="El correo de la tablet no es válido.";
-  Object.assign(S.cfg,{pin,dia,mt,wa:$("cwa").value,mail:ml_,cob:S.cfg.cob.map((_,i)=>$("cob"+i).value.trim()),con:[0,1,2].map(i=>({n:$("cn"+i).value.trim(),t:tel[i]}))});
+  Object.assign(S.cfg,{pin,dia,mt,wa:$("cwa").value,mail:ml_,eq,cob:eq.map(p=>p.n),con:eq});
   sv();er.textContent="";toast("Ajustes guardados");
 }
 function bkDl(){
@@ -786,7 +806,7 @@ const A={
   camRetry:()=>{if(KIOSK)cam("cb",chk,600);else if(tab=="a")vA();else if(cbx)cam(cbx,cbk,cdk)},
   kCopy:()=>copyText(kLink()),
   kOpen:()=>{location.href=kLink()},
-  fbIn,fbOut,reload:()=>location.reload()
+  fbIn,fbOut,reload:()=>location.reload(),eqAdd,eqDel
 };
 document.addEventListener("click",e=>{const t=e.target.closest("[data-a]");if(!t||t.disabled)return;const f=A[t.dataset.a];if(f)f(t.dataset.v,t)});
 $("ov").addEventListener("click",e=>{if(e.target===$("ov"))$("ov").dataset.pop?popOk():closeOv()});
