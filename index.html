@@ -102,7 +102,7 @@ linear-gradient(var(--gd),var(--gd)) bottom right/38px 4px no-repeat,linear-grad
 .kw .big{font:800 clamp(30px,4.4vw,48px)/1.08 "Barlow Condensed",Impact,sans-serif;letter-spacing:1px;margin:26px 0 8px}
 .snd{display:inline-block;margin-top:18px;border:1px solid rgba(229,200,115,.45);color:var(--gd);border-radius:99px;padding:6px 14px;font-size:14px}
 @media(max-width:760px),(orientation:portrait){.kw{grid-template-columns:minmax(0,1fr);align-content:center}.kw .tx{order:-1}.kw .big{margin-top:14px}}
-@media(max-width:520px){.br span{display:none}h2{font-size:24px}.stats b{font-size:22px}.carnet{flex-direction:column;text-align:center}}
+@media(max-width:520px){.br span{display:none}h2{font-size:24px}.stats b{font-size:22px}.carnet{flex-direction:column;text-align:center}.carnet .br{justify-content:center}}
 </style></head><body>
 <header id="hd" hidden><div class="br" id="hbr"></div><button data-a="lock">Bloquear</button></header>
 <main id="v"></main>
@@ -316,6 +316,7 @@ const pid=s=>{const d=String(s).match(/\d+/g);return d?parseInt(d[d.length-1],10
 function qr(t){const q=qrcode(0,"M");q.addData(t);q.make();return'<div class="q">'+q.createSvgTag({cellSize:5,margin:0})+"</div>"}
 function toast(t){const e=$("tt");e.textContent=t;e.hidden=false;clearTimeout(ttT);ttT=setTimeout(()=>e.hidden=true,3500)}
 const lastCob=()=>{try{return localStorage.getItem("ena-cobra")||""}catch(e){return""}};
+const telTxt=t=>{t=String(t||"").replace(/\D/g,"");return t.length==11&&t.startsWith("503")?"+503 "+t.slice(3,7)+" "+t.slice(7):(t?"+"+t:"")};
 const digits=e=>{e.target.value=e.target.value.replace(/\D/g,"")};
 
 /* ===== Sonido ===== */
@@ -380,7 +381,7 @@ function vM(){
 function mList(){
   const q=($("q").value||"").trim().toLowerCase();
   const l=S.m.filter(x=>!q||x.n.toLowerCase().includes(q)||String(x.id).includes(q)).sort((a,b)=>a.id-b.id);
-  $("ml").innerHTML=l.map(x=>`<div class="row" data-a="mDet" data-v="${x.id}"><div><b>${esc(x.n)}</b><br><small>ID ${x.id}${x.t?" · +"+esc(x.t):""}</small></div><div class="bs">${badges(x.id)}</div></div>`).join("")
+  $("ml").innerHTML=l.map(x=>`<div class="row" data-a="mDet" data-v="${x.id}"><div><b>${esc(x.n)}</b><br><small>ID ${x.id}${x.t?" · "+esc(telTxt(x.t)):""}</small></div><div class="bs">${badges(x.id)}</div></div>`).join("")
     ||`<p class="mu">${S.m.length?"Ningún miembro coincide con la búsqueda.":"Aún no hay miembros. Toca «Nuevo miembro»."}</p>`;
 }
 function mForm(v){
@@ -408,7 +409,7 @@ function mDet(v){
   const x=M(v);if(!x)return;const ps=S.p.filter(p=>p.mid==x.id).sort((a,b)=>b.ts-a.ts);
   ov(`<div class="top"><h3>${esc(x.n)}</h3><button class="s" data-a="closeOv">Cerrar</button></div>
   <div class="bs" style="justify-content:flex-start;margin-top:8px">${badges(x.id)}</div>
-  <p class="mu">${(v=>v?"Activo hasta el <b>"+fd(venceD(v.m,v.y))+"</b>":"Inactivo: sin el mes actual pagado")(vigencia(x.id))}<br>${x.t?"WhatsApp +"+esc(x.t):"Sin WhatsApp"} · ${x.e?esc(x.e):"sin correo"}</p>
+  <p class="mu">${(v=>v?"Activo hasta el <b>"+fd(venceD(v.m,v.y))+"</b>":"Inactivo: sin el mes actual pagado")(vigencia(x.id))}<br>${x.t?"WhatsApp "+esc(telTxt(x.t)):"Sin WhatsApp"} · ${x.e?esc(x.e):"sin correo"}</p>
   <div class="carnet">${qr(String(x.id))}<div><div class="br">${brand(true)}</div><p style="margin:12px 0 0"><b>${esc(x.n)}</b><br>ID ${x.id}</p></div></div>
   <div class="r"><button data-a="cobrar" data-v="${x.id}">Cobrar</button><button class="s" data-a="mEdit" data-v="${x.id}">Editar</button><button class="d" data-a="mDel" data-v="${x.id}">Eliminar</button></div>
   <h4>Pagos</h4>${ps.map(p=>`<div class="row" data-a="fac" data-v="${p.id}"><div><b>${p.ar} ${p.y}</b><br><small>Pagó ${fd(p.ts)} · Vence ${fd(pVence(p).d)} · Factura N° ${esc(p.id)} · Recibió ${esc(p.by)}</small></div><span class="b ok">$${p.tot}</span></div>`).join("")||'<p class="mu">Sin pagos registrados.</p>'}`);
@@ -503,7 +504,7 @@ function fac(id){
   <b>Enviar factura</b>
   <div class="r"><button data-a="sendW" data-v="${esc(p.id)}"${x.t?"":" disabled"}>WhatsApp</button><button data-a="sendE" data-v="${esc(p.id)}"${x.e?"":" disabled"}>Correo</button></div>
   <div class="r"><button class="s" data-a="pdfDl" data-v="${esc(p.id)}">Descargar PDF</button>${canShareFiles()?`<button class="s" data-a="pdfSh" data-v="${esc(p.id)}">Compartir PDF</button>`:""}</div>
-  <p class="mu" style="font-size:14px">${x.t?"WhatsApp +"+esc(x.t):"El miembro no tiene WhatsApp registrado"} · ${x.e?esc(x.e):"sin correo registrado"}</p>
+  <p class="mu" style="font-size:14px">${x.t?"WhatsApp "+esc(telTxt(x.t)):"El miembro no tiene WhatsApp registrado"} · ${x.e?esc(x.e):"sin correo registrado"}</p>
   <div class="r"><button class="s" data-a="closeOv">Cerrar</button><button class="d" data-a="pDel" data-v="${esc(p.id)}">Anular pago</button></div>`);
 }
 function msg(p,x){
@@ -630,7 +631,7 @@ function rList(){
   }else if(regSeg=="n"){
     const l=monthPend(regMon.h);
     st=[[l.length,"Sin pagar"],[S.m.length-l.length,"Pagados"],[S.m.length,"Miembros"]];
-    h=l.filter(x=>hit(x.n,x.id)).map(x=>`<div class="row" data-a="mDet" data-v="${x.id}"><div><b>${esc(x.n)}</b><br><small>ID ${x.id}${x.t?" · +"+esc(x.t):""}</small></div><span class="b no">Pendiente</span></div>`).join("");
+    h=l.filter(x=>hit(x.n,x.id)).map(x=>`<div class="row" data-a="mDet" data-v="${x.id}"><div><b>${esc(x.n)}</b><br><small>ID ${x.id}${x.t?" · "+esc(telTxt(x.t)):""}</small></div><span class="b no">Pendiente</span></div>`).join("");
   }else{
     const l=monthAcc(regMon.a),ok=l.filter(a=>a.ok).length;
     st=[[l.length,"Accesos"],[ok,"Otorgados"],[l.length-ok,"Denegados"]];
