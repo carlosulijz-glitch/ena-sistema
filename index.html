@@ -93,6 +93,8 @@ linear-gradient(var(--gd),var(--gd)) bottom right/38px 4px no-repeat,linear-grad
 .pin{font-size:34px;letter-spacing:14px;text-align:center}
 .eqr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:0 10px;align-items:end;padding-bottom:12px;border-bottom:1px solid var(--bd);margin-bottom:4px}.eqr:last-child{border-bottom:0}
 @media(max-width:600px){.eqr{grid-template-columns:minmax(0,1fr)}.eqr button{margin-top:10px}}
+.mbt{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:520px){.mbt{width:100%}.mbt button{flex:1 1 auto}}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-top:12px}.chips button{background:var(--card2);color:var(--gd);border:1px solid rgba(201,165,76,.4);font-size:20px;min-height:56px}
 .lnk{word-break:break-all;background:#0f0f11;border:1px solid var(--in);border-radius:10px;padding:10px 12px;font-size:14px;margin:8px 0 0}
 #tt{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#f2efe8;color:#111;font-weight:600;padding:10px 16px;border-radius:10px;z-index:30;max-width:90vw}
 /* Tablet de pared */
@@ -150,7 +152,9 @@ const DEF={
   mt:[20,50,300,400,500],
   dia:20,
   wa:"",
-  mail:""
+  mail:"",
+  cmin:1001,   /* carnets impresos: del cmin al cmax */
+  cmax:1080
 };
 let S,tab="m",stream=null,cbx="",cbk=null,cdk=0,zx=null,bd=null,sig=false,payMid=0,
     regSeg="p",regMon={},showAcc=false,lastCode="",lastT=0,popT=0,ac=null,ttT=0;
@@ -374,12 +378,26 @@ function badges(id){
 }
 function vM(){
   const n=now(),al=S.m.filter(x=>payOf(x.id,n.m,n.y)).length;
-  $("v").innerHTML=`<div class="top"><h2>Miembros</h2><button data-a="mForm">+ Nuevo miembro</button></div><div id="mf"></div>
+  $("v").innerHTML=`<div class="top"><h2>Miembros</h2><div class="mbt"><button class="s" data-a="pend">Carnets pendientes (${pendientes().length})</button><button data-a="mForm">+ Nuevo miembro</button></div></div><div id="mf"></div>
   <div class="stats" style="margin-top:14px"><div><b>${S.m.length}</b><small>Registrados</small></div><div><b class="okt">${al}</b><small>Al día en ${low(AR[n.m])}</small></div><div><b class="err" style="margin:0">${S.m.length-al}</b><small>Pendientes</small></div></div>
   <input id="q" type="search" placeholder="Buscar por nombre o ID" aria-label="Buscar miembro" autocomplete="off">
   <div id="ml" class="c" style="margin-top:12px"></div>`;
   $("q").oninput=mList;mList();
 }
+/* Carnets impresos (del cmin al cmax) que aún no están registrados como miembros. */
+function pendientes(){
+  const a=parseInt(S.cfg.cmin,10)||1001,b=parseInt(S.cfg.cmax,10)||1080,reg=new Set(S.m.map(x=>+x.id)),l=[];
+  for(let i=a;i<=b&&l.length<5000;i++)if(!reg.has(i))l.push(i);
+  return l;
+}
+function pend(){
+  const l=pendientes(),a=S.cfg.cmin||1001,b=S.cfg.cmax||1080;
+  ov(`<div class="top"><h3>Carnets pendientes (${l.length})</h3><button class="s" data-a="closeOv">Cerrar</button></div>
+  <p class="mu">Carnets impresos del ${esc(a)} al ${esc(b)} que todavía no están registrados. Cuando entreguen uno, tócalo para registrar al socio: el ID ya queda escrito.</p>
+  ${l.length?`<div class="chips">${l.map(i=>`<button data-a="pendReg" data-v="${i}" aria-label="Registrar carnet ${i}">${i}</button>`).join("")}</div>`:'<p class="okt">Todos los carnets impresos ya están registrados.</p>'}
+  <p class="mu" style="font-size:14px;margin-top:14px">El rango de carnets impresos se cambia en Ajustes.</p>`);
+}
+function pendReg(v){closeOv();mForm();$("fid").value=v;$("fn").focus()}
 function mList(){
   const q=($("q").value||"").trim().toLowerCase();
   const l=S.m.filter(x=>!q||x.n.toLowerCase().includes(q)||String(x.id).includes(q)).sort((a,b)=>a.id-b.id);
@@ -666,6 +684,8 @@ function vC(){
   $("v").innerHTML=`<h2>Ajustes</h2>
   <div class="c"><b>Personas que cobran</b><p class="mu">Aparecen en «Recibió el pago», en la factura y en el Excel. Cuando el acceso es denegado, se muestran todas como contactos para pagar, con su WhatsApp.</p>
   <div id="eql"></div><button class="s w" data-a="eqAdd" style="margin-top:10px">+ Agregar persona</button></div>
+  <div class="c"><b>Carnets impresos</b><p class="mu">Los números de este rango que no estén registrados aparecen en Miembros → Carnets pendientes.</p>
+  <div class="g2"><div><label for="ccmin">Del carnet</label><input id="ccmin" inputmode="numeric" value="${esc(c.cmin)}"></div><div><label for="ccmax">Al carnet</label><input id="ccmax" inputmode="numeric" value="${esc(c.cmax)}"></div></div></div>
   <div class="c"><b>Arancel y período de cobro</b><label for="cmt">Montos del arancel en dólares, separados por coma</label><input id="cmt" value="${c.mt.join(", ")}" autocomplete="off">
   <label for="cdia">Día en que abre el período de cobro</label><input id="cdia" type="number" inputmode="numeric" min="1" max="28" value="${c.dia}"><p class="mu" id="cex"></p></div>
   <div class="c"><b>WhatsApp y correo de la tablet</b><p class="mu">Salen impresos en cada factura. El correo de la tablet recibe una copia de cada factura enviada por correo.</p>
@@ -679,7 +699,7 @@ function vC(){
   <div class="r"><button class="s" data-a="bkDl">Descargar respaldo</button><button class="s" data-a="bkUp">Restaurar respaldo</button><button class="s" data-a="impX">Importar miembros de Excel</button></div>
   <input type="file" id="fbk" accept=".json,application/json" hidden><input type="file" id="fim" accept=".xlsx,.xls,.csv" hidden><p id="dmsg" class="mu" aria-live="polite"></p>
   <p class="mu" style="font-size:14px">Para importar, el Excel debe tener columnas ID, Nombre, Correo y Teléfono.</p></div>`;
-  ["cwa","cpin"].forEach(i=>$(i).oninput=digits);eqEdit=equipo().map(p=>({n:p.n,t:p.t||""}));eqRows();$("klnk").textContent=kLink();if(!isWeb())$("kwarn").textContent="Esta página se abrió como archivo desde el aparato. El enlace solo sirve cuando el sistema está subido a internet (GitHub Pages), y la cámara también lo necesita.";
+  ["cwa","cpin","ccmin","ccmax"].forEach(i=>$(i).oninput=digits);eqEdit=equipo().map(p=>({n:p.n,t:p.t||""}));eqRows();$("klnk").textContent=kLink();if(!isWeb())$("kwarn").textContent="Esta página se abrió como archivo desde el aparato. El enlace solo sirve cuando el sistema está subido a internet (GitHub Pages), y la cámara también lo necesita.";
   const ex=()=>{const dd=Math.min(28,Math.max(1,+$("cdia").value||20)),n=now(),nx=nxt(n.m,n.y);$("cex").textContent=`Del día ${dd} al último día de cada mes se cobra el mes siguiente. Ejemplo: del ${dd} al ${lastDay(n.m,n.y)} de ${low(AR[n.m])} se paga ${low(AR[nx.m])}. Quien no ha pagado su mes recibe acceso denegado.`};
   $("cdia").oninput=ex;ex();
   $("fbk").onchange=bkRestore;$("fim").onchange=impMembers;
@@ -724,9 +744,11 @@ function cSave(){
   if(!/^\d{4}$/.test(pin))return er.textContent="El PIN debe tener 4 dígitos.";
   if(!(dia>=1&&dia<=28))return er.textContent="El día de apertura debe estar entre 1 y 28.";
   if(!mt.length)return er.textContent="Escribe al menos un monto de arancel.";
+  const cmin=parseInt($("ccmin").value,10),cmax=parseInt($("ccmax").value,10);
+  if(!(cmin>0&&cmax>=cmin&&cmax-cmin<5000))return er.textContent="Revisa el rango de carnets impresos: el primero debe ser menor o igual que el último.";
   if($("cwa").value&&$("cwa").value.length!=8)return er.textContent="El WhatsApp de la tablet debe tener 8 dígitos.";
   const ml_=$("cml").value.trim();if(ml_&&ml_.indexOf("@")<1)return er.textContent="El correo de la tablet no es válido.";
-  Object.assign(S.cfg,{pin,dia,mt,wa:$("cwa").value,mail:ml_,eq,cob:eq.map(p=>p.n),con:eq});
+  Object.assign(S.cfg,{pin,dia,mt,cmin,cmax,wa:$("cwa").value,mail:ml_,eq,cob:eq.map(p=>p.n),con:eq});
   sv();er.textContent="";toast("Ajustes guardados");
 }
 function bkDl(){
@@ -814,7 +836,7 @@ const A={
   camRetry:()=>{if(KIOSK)cam("cb",chk,600);else if(tab=="a")vA();else if(cbx)cam(cbx,cbk,cdk)},
   kCopy:()=>copyText(kLink()),
   kOpen:()=>{location.href=kLink()},
-  fbIn,fbOut,reload:()=>location.reload(),eqAdd,eqDel
+  fbIn,fbOut,reload:()=>location.reload(),eqAdd,eqDel,pend,pendReg
 };
 document.addEventListener("click",e=>{const t=e.target.closest("[data-a]");if(!t||t.disabled)return;const f=A[t.dataset.a];if(f)f(t.dataset.v,t)});
 $("ov").addEventListener("click",e=>{if(e.target===$("ov"))$("ov").dataset.pop?popOk():closeOv()});
